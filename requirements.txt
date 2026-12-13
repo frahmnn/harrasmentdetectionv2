@@ -1,0 +1,10 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.9
+numpy>=1.26
+opencv-python-headless>=4.10
+# Prefer PyTorch CPU wheels; free web hosts generally do not provide a GPU.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2
+torchvision>=0.15
+ultralytics>=8.3

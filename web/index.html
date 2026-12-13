@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analisis Video - Enam Suara</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17211d;
+      --muted: #62706a;
+      --line: #dce5df;
+      --paper: #f5f8f5;
+      --green: #176b4a;
+      --green-dark: #0e4e36;
+      --amber: #9c5b08;
+      --red: #a33333;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      background: #e8f1eb;
+      border-bottom: 1px solid var(--line);
+      padding: 28px max(20px, calc((100% - 1040px) / 2));
+    }
+    h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.2rem); }
+    header p { color: var(--muted); margin: 7px 0 0; }
+    main { max-width: 1040px; margin: 26px auto; padding: 0 18px 48px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 18px; }
+    .card {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 4px 18px #1838290a;
+      padding: 20px;
+    }
+    .card h2 { font-size: 1.15rem; margin: 0 0 14px; }
+    .modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .mode {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 8px 13px;
+      cursor: pointer;
+      color: var(--muted);
+      background: white;
+    }
+    .mode.active { color: var(--green-dark); border-color: var(--green); background: #edf7f0; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    label { display: block; font-weight: 650; margin: 12px 0 6px; }
+    input, select {
+      width: 100%;
+      border: 1px solid #cbd6cf;
+      border-radius: 8px;
+      padding: 10px 11px;
+      font: inherit;
+      color: var(--ink);
+      background: white;
+    }
+    input[type=file] { padding: 8px; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      background: var(--green);
+      color: white;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      padding: 10px 15px;
+      margin-top: 14px;
+    }
+    button:hover { background: var(--green-dark); }
+    button.secondary { background: #e9efeb; color: var(--ink); }
+    button:disabled { cursor: wait; opacity: .6; }
+    .row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+    .row button { flex: 1; }
+    .hint, .muted { color: var(--muted); font-size: .9rem; }
+    .hint { margin: 7px 0; }
+    .warning {
+      border-left: 4px solid #d59b37;
+      background: #fff8e9;
+      color: #614819;
+      border-radius: 4px 9px 9px 4px;
+      padding: 10px 12px;
+      font-size: .9rem;
+      margin-top: 14px;
+    }
+    .status { min-height: 28px; color: var(--muted); margin: 14px 0 0; }
+    .status.error { color: var(--red); }
+    .status.ok { color: var(--green-dark); }
+    video { display: block; width: 100%; max-height: 350px; background: #111; border-radius: 9px; margin-top: 14px; }
+    .results { margin-top: 18px; }
+    .scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .score {
+      background: #f2f6f3;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 9px;
+    }
+    .score b { display: block; font-size: .82rem; color: var(--muted); }
+    .score span { font-size: 1.15rem; font-weight: 750; }
+    .incident { border-bottom: 1px solid var(--line); padding: 9px 0; }
+    .incident strong { color: var(--amber); }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #f2f6f3;
+      border-radius: 9px;
+      padding: 12px;
+      max-height: 250px;
+      overflow: auto;
+      font-size: .78rem;
+    }
+    .token { margin-top: 16px; }
+    @media (max-width: 760px) {
+      .layout { grid-template-columns: 1fr; }
+      header { padding: 23px 18px; }
+      main { margin-top: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Analisis Video · Enam Suara</h1>
+    <p>Pilih video atau kamera. Pemrosesan berjalan pada server yang menjalankan aplikasi ini.</p>
+  </header>
+  <main>
+    <div class="layout">
+      <section class="card">
+        <h2>Sumber analisis</h2>
+        <div class="modes" role="tablist" aria-label="Pilih sumber">
+          <button class="mode active" data-panel="video-panel" type="button">File video</button>
+          <button class="mode" data-panel="webcam-panel" type="button">Laptop / USB webcam</button>
+          <button class="mode" data-panel="wlan-panel" type="button">Kamera WLAN</button>
+        </div>
+
+        <div class="panel active" id="video-panel">
+          <form id="video-form">
+            <label for="video-file">Pilih file video</label>
+            <input id="video-file" name="video" type="file" accept="video/mp4,video/quicktime,video/x-msvideo,video/x-matroska,video/webm" required>
+            <p class="hint">Format MP4, MOV, AVI, MKV, atau WebM; ukuran maksimal 500 MB.</p>
+            <button id="analyze-button" type="submit">Analisis video</button>
+          </form>
+        </div>
+
+        <div class="panel" id="webcam-panel">
+          <label for="camera-kind">Jenis kamera lokal</label>
+          <select id="camera-kind">
+            <option value="internal">Kamera built-in laptop (depan)</option>
+            <option value="usb">USB webcam / pilih perangkat</option>
+          </select>
+          <label for="camera-device">Perangkat webcam USB</label>
+          <select id="camera-device" disabled>
+            <option value="">Pakai kamera bawaan browser</option>
+          </select>
+          <p class="hint">Izinkan akses kamera saat diminta browser. Jika daftar perangkat belum muncul, pilih USB lalu tekan mulai.</p>
+          <div class="row">
+            <button id="start-webcam" type="button">Mulai kamera</button>
+            <button id="stop-webcam" class="secondary" type="button" disabled>Hentikan</button>
+          </div>
+          <video id="preview" autoplay muted playsinline hidden></video>
+        </div>
+
+        <div class="panel" id="wlan-panel">
+          <label for="wlan-url">URL stream kamera WLAN</label>
+          <input id="wlan-url" type="url" placeholder="rtsp://alamat-kamera/stream" autocomplete="off">
+          <p class="hint">Contoh URL RTSP/RTSPS/HTTP dari kamera. URL hanya dipakai server dan tidak dimasukkan ke laporan.</p>
+          <div class="row">
+            <button id="start-wlan" type="button">Sambungkan kamera</button>
+            <button id="stop-wlan" class="secondary" type="button" disabled>Putuskan</button>
+          </div>
+          <p class="hint">WLAN dianalisis oleh backend. Saat hosting di cloud, kamera harus dapat dijangkau dari jaringan server.</p>
+        </div>
+
+        <label class="token" for="access-token">Access token (jika diminta admin)</label>
+        <input id="access-token" type="password" autocomplete="off" placeholder="Kosongkan untuk aplikasi lokal">
+        <div class="warning">
+          Untuk webcam browser, jalankan di <b>localhost</b> atau HTTPS. Video dan frame kamera diproses sementara; file unggahan dihapus setelah proses. Jangan publikasikan server kamera tanpa autentikasi dan HTTPS.
+        </div>
+        <p id="status" class="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card">
+        <h2>Ringkasan hasil</h2>
+        <p id="summary" class="muted">Hasil skor dan status analisis akan tampil di sini.</p>
+        <div id="results" class="results"></div>
+        <div class="row">
+          <button id="download-report" class="secondary" type="button" hidden>Unduh laporan JSON</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const statusNode = document.querySelector("#status");
+    const resultsNode = document.querySelector("#results");
+    const summaryNode = document.querySelector("#summary");
+    const preview = document.querySelector("#preview");
+    const canvas = document.createElement("canvas");
+    const canvasContext = canvas.getContext("2d");
+    let activeSession = null;
+    let cameraStream = null;
+    let browserLoop = false;
+    let wlanPoll = false;
+    let latestReport = null;
+    let jobPoll = false;
+    let browserDevices = [];
+
+    function setStatus(message, kind = "") {
+      statusNode.textContent = message;
+      statusNode.className = `status ${kind}`;
+    }
+
+    function authHeaders(extra = {}) {
+      const token = document.querySelector("#access-token").value.trim();
+      return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+    }
+
+    async function api(url, options = {}) {
+      const headers = authHeaders(options.headers || {});
+      const response = await fetch(url, { ...options, headers });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail || `Permintaan gagal (${response.status}).`);
+      return payload;
+    }
+
+    function showScores(scores = [], statuses = []) {
+      const peak = Object.fromEntries(["c1", "c2", "c3", "c4", "c5", "c6"].map(key => [
+        key, Math.max(0, ...scores.map(item => Number(item[key] || 0)))
+      ]));
+      resultsNode.replaceChildren();
+      const grid = document.createElement("div");
+      grid.className = "scores";
+      const names = {
+        c1: "Zona intim", c2: "Lintasan", c3: "Asimetri",
+        c4: "Blokade", c5: "Kontak", c6: "Respons defensif"
+      };
+      for (const [key, name] of Object.entries(names)) {
+        const card = document.createElement("div");
+        card.className = "score";
+        const title = document.createElement("b");
+        title.textContent = `${key.toUpperCase()} · ${name}`;
+        const value = document.createElement("span");
+        value.textContent = peak[key].toFixed(3);
+        card.append(title, value);
+        grid.append(card);
+      }
+      resultsNode.append(grid);
+      const statusList = document.createElement("div");
+      statusList.style.marginTop = "14px";
+      const active = statuses.filter(item => item.status && item.status !== "NORMAL");
+      if (active.length) {
+        const title = document.createElement("h3");
+        title.textContent = "Pasangan yang perlu ditinjau";
+        statusList.append(title);
+        for (const item of active.slice(0, 12)) {
+          const row = document.createElement("div");
+          row.className = "incident";
+          const strong = document.createElement("strong");
+          strong.textContent = item.status;
+          row.append(strong, document.createTextNode(
+            ` · ID ${item.actor_id} → ${item.target_id} · skor ${Number(item.ema_score || 0).toFixed(3)}`
+          ));
+          statusList.append(row);
+        }
+      } else {
+        statusList.textContent = "Belum ada pasangan berstatus WATCH/ALERT pada data terbaru.";
+        statusList.className = "muted";
+      }
+      resultsNode.append(statusList);
+    }
+
+    function saveReport(report) {
+      latestReport = report;
+      const button = document.querySelector("#download-report");
+      button.hidden = !report;
+      button.onclick = () => {
+        const blob = new Blob([JSON.stringify(latestReport, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "laporan-analisis-enam-suara.json";
+        link.click();
+        URL.revokeObjectURL(url);
+      };
+    }
+
+    document.querySelectorAll(".mode").forEach(button => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".mode").forEach(item => item.classList.toggle("active", item === button));
+        document.querySelectorAll(".panel").forEach(item => item.classList.toggle("active", item.id === button.dataset.panel));
+      });
+    });
+
+    document.querySelector("#video-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const file = document.querySelector("#video-file").files[0];
+      if (!file) return;
+      const button = document.querySelector("#analyze-button");
+      button.disabled = true;
+      latestReport = null;
+      saveReport(null);
+      resultsNode.replaceChildren();
+      setStatus("Mengunggah video…");
+      try {
+        const formData = new FormData();
+        formData.append("video", file);
+        const started = await api("/api/video", { method: "POST", body: formData });
+        setStatus("Video diterima. Analisis sedang berjalan…");
+        jobPoll = true;
+        while (jobPoll) {
+          await new Promise(resolve => setTimeout(resolve, 900));
+          const job = await api(`/api/video/${encodeURIComponent(started.job_id)}`);
+          if (job.status === "processing") {
+            const progress = job.progress == null ? "" : ` (${Math.round(job.progress * 100)}%)`;
+            setStatus(`Menganalisis ${job.processed_frames} frame${progress}…`);
+          } else if (job.status === "queued") {
+            setStatus("Menunggu giliran analisis…");
+          } else if (job.status === "error") {
+            throw new Error(job.error || "Analisis video gagal.");
+          } else if (job.status === "done") {
+            jobPoll = false;
+            const report = job.report;
+            summaryNode.textContent = `${report.total_frames} frame · ${report.fps} FPS · ${report.incidents.length} insiden WATCH/ALERT tercatat.`;
+            showScores(
+              Object.entries(report.max_scores).map(([key, value]) => ({ [key]: value })),
+              report.pair_summaries.map(pair => ({
+                ...pair, status: pair.alert_frames ? "ALERT" : (pair.watch_frames ? "WATCH" : "NORMAL")
+              }))
+            );
+            saveReport(report);
+            setStatus("Analisis selesai.", "ok");
+          }
+        }
+      } catch (error) {
+        setStatus(error.message, "error");
+      } finally {
+        jobPoll = false;
+        button.disabled = false;
+      }
+    });
+
+    async function loadCameras() {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const temporary = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        temporary.getTracks().forEach(track => track.stop());
+        const devices = (await navigator.mediaDevices.enumerateDevices())
+          .filter(device => device.kind === "videoinput");
+        browserDevices = devices;
+        const select = document.querySelector("#camera-device");
+        select.replaceChildren(new Option("Pilih perangkat USB", ""));
+        for (const [index, device] of devices.entries()) {
+          select.add(new Option(device.label || `Kamera ${index + 1}`, device.deviceId));
+        }
+        select.disabled = document.querySelector("#camera-kind").value !== "usb";
+      } catch (error) {
+        setStatus(`Daftar kamera belum dapat dibaca: ${error.message}`, "error");
+      }
+    }
+
+    document.querySelector("#camera-kind").addEventListener("change", event => {
+      const select = document.querySelector("#camera-device");
+      select.disabled = event.target.value !== "usb";
+    });
+
+    async function startBrowserCamera() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Browser ini tidak mendukung kamera. Gunakan localhost atau HTTPS.");
+      }
+      const kind = document.querySelector("#camera-kind").value;
+      let constraints = { video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false };
+      if (kind === "internal") {
+        const integrated = browserDevices.find(device =>
+          /integrated|built.?in|internal|facetime|laptop/i.test(device.label)
+        );
+        if (integrated) constraints.video.deviceId = { exact: integrated.deviceId };
+        else constraints.video.facingMode = { ideal: "user" };
+      } else {
+        const deviceId = document.querySelector("#camera-device").value;
+        if (!deviceId) throw new Error("Pilih perangkat webcam USB terlebih dahulu.");
+        constraints.video.deviceId = { exact: deviceId };
+      }
+      cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+      preview.srcObject = cameraStream;
+      preview.hidden = false;
+      await preview.play();
+      const session = await api("/api/camera", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source_type: "browser" })
+      });
+      activeSession = session.session_id;
+      document.querySelector("#start-webcam").disabled = true;
+      document.querySelector("#stop-webcam").disabled = false;
+      browserLoop = true;
+      setStatus("Kamera aktif. Frame dikirim untuk dianalisis.", "ok");
+      void captureBrowserFrames();
+    }
+
+    async function captureBrowserFrames() {
+      while (browserLoop && activeSession && cameraStream) {
+        try {
+          const width = Math.min(640, preview.videoWidth || 640);
+          const height = Math.round(width * (preview.videoHeight || 480) / (preview.videoWidth || 640));
+          canvas.width = width;
+          canvas.height = height;
+          canvasContext.drawImage(preview, 0, 0, width, height);
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.78));
+          if (!blob) throw new Error("Gagal mengambil frame kamera.");
+          const result = await api(`/api/camera/${encodeURIComponent(activeSession)}/frame`, {
+            method: "POST",
+            headers: { "Content-Type": "image/jpeg" },
+            body: blob
+          });
+          showScores(result.scores, result.statuses);
+          summaryNode.textContent = `Webcam · ${result.frame_idx + 1} frame diproses.`;
+        } catch (error) {
+          setStatus(error.message, "error");
+          browserLoop = false;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 180));
+      }
+    }
+
+    async function stopBrowserCamera() {
+      browserLoop = false;
+      if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+      cameraStream = null;
+      preview.srcObject = null;
+      preview.hidden = true;
+      const sessionId = activeSession;
+      activeSession = null;
+      if (sessionId) {
+        const stopped = await api(`/api/camera/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+        if (stopped.summary.total_frames) {
+          summaryNode.textContent = `Webcam · ${stopped.summary.total_frames} frame · ${stopped.summary.incidents.length} insiden tercatat.`;
+          showScores(
+            Object.entries(stopped.summary.max_scores).map(([key, value]) => ({ [key]: value })),
+            stopped.summary.pair_summaries.map(pair => ({
+              ...pair, status: pair.alert_frames ? "ALERT" : (pair.watch_frames ? "WATCH" : "NORMAL")
+            }))
+          );
+          saveReport(stopped.summary);
+        }
+      }
+      document.querySelector("#start-webcam").disabled = false;
+      document.querySelector("#stop-webcam").disabled = true;
+      setStatus("Kamera dihentikan.", "ok");
+    }
+
+    document.querySelector("#start-webcam").addEventListener("click", async () => {
+      try {
+        await loadCameras();
+        await startBrowserCamera();
+      } catch (error) {
+        setStatus(error.message, "error");
+        if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+    });
+    document.querySelector("#stop-webcam").addEventListener("click", () => {
+      stopBrowserCamera().catch(error => setStatus(error.message, "error"));
+    });
+
+    async function startWlanCamera() {
+      const url = document.querySelector("#wlan-url").value.trim();
+      if (!url) throw new Error("Masukkan URL kamera WLAN.");
+      const started = await api("/api/camera", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source_type: "wlan", source_value: url })
+      });
+      activeSession = started.session_id;
+      document.querySelector("#start-wlan").disabled = true;
+      document.querySelector("#stop-wlan").disabled = false;
+      wlanPoll = true;
+      setStatus("Menghubungkan kamera WLAN…");
+      while (wlanPoll && activeSession) {
+        await new Promise(resolve => setTimeout(resolve, 800));
+        const state = await api(`/api/camera/${encodeURIComponent(activeSession)}`);
+        if (state.latest?.scores) {
+          showScores(state.latest.scores, state.latest.statuses);
+          summaryNode.textContent = `Kamera WLAN · ${state.frame_count} frame diproses.`;
+        }
+        if (state.error) throw new Error(state.error);
+        if (state.finished) throw new Error("Stream kamera WLAN berhenti.");
+        setStatus("Kamera WLAN aktif.", "ok");
+      }
+    }
+
+    async function stopWlanCamera() {
+      wlanPoll = false;
+      const sessionId = activeSession;
+      activeSession = null;
+      if (sessionId) {
+        const stopped = await api(`/api/camera/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+        if (stopped.summary.total_frames) {
+          summaryNode.textContent = `Kamera WLAN · ${stopped.summary.total_frames} frame · ${stopped.summary.incidents.length} insiden tercatat.`;
+          showScores(
+            Object.entries(stopped.summary.max_scores).map(([key, value]) => ({ [key]: value })),
+            stopped.summary.pair_summaries.map(pair => ({
+              ...pair, status: pair.alert_frames ? "ALERT" : (pair.watch_frames ? "WATCH" : "NORMAL")
+            }))
+          );
+          saveReport(stopped.summary);
+        }
+      }
+      document.querySelector("#start-wlan").disabled = false;
+      document.querySelector("#stop-wlan").disabled = true;
+      setStatus("Kamera WLAN diputus.", "ok");
+    }
+
+    document.querySelector("#start-wlan").addEventListener("click", () => {
+      startWlanCamera().catch(error => {
+        setStatus(error.message, "error");
+        document.querySelector("#start-wlan").disabled = false;
+        document.querySelector("#stop-wlan").disabled = true;
+        wlanPoll = false;
+      });
+    });
+    document.querySelector("#stop-wlan").addEventListener("click", () => {
+      stopWlanCamera().catch(error => setStatus(error.message, "error"));
+    });
+  </script>
+</body>
+</html>
