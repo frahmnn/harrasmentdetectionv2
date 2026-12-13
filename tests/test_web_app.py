@@ -67,6 +67,11 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("Kamera WLAN", response.text)
         self.assertIn("USB webcam", response.text)
 
+    def test_summary_status_displays_peak_ema_when_current_ema_is_absent(self):
+        source = (web_app.WEB_ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("item.peak_ema ?? item.ema_score ?? 0", source)
+        self.assertIn('item.peak_ema != null ? "skor puncak" : "skor"', source)
+
     def test_health_does_not_load_model(self):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)

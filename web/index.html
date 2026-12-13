@@ -228,6 +228,11 @@
       statusNode.className = `status ${kind}`;
     }
 
+    function pairScoreForDisplay(item) {
+      const value = item.peak_ema ?? item.ema_score ?? 0;
+      return Number.isFinite(Number(value)) ? Number(value) : 0;
+    }
+
     function authHeaders(extra = {}) {
       const token = document.querySelector("#access-token").value.trim();
       return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
@@ -276,7 +281,9 @@
           const strong = document.createElement("strong");
           strong.textContent = item.status;
           row.append(strong, document.createTextNode(
-            ` · ID ${item.actor_id} → ${item.target_id} · skor ${Number(item.ema_score || 0).toFixed(3)}`
+            ` · ID ${item.actor_id} → ${item.target_id} · ${
+              item.peak_ema != null ? "skor puncak" : "skor"
+            } ${pairScoreForDisplay(item).toFixed(3)}`
           ));
           statusList.append(row);
         }
