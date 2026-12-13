@@ -79,7 +79,7 @@ class AnalysisEngineTests(unittest.TestCase):
         result = analyzer.process_frame(np.zeros((120, 120, 3), dtype=np.uint8))
         self.assertEqual(len(result["scores"]), 2)
         self.assertEqual(set(result["scores"][0]), {
-            "actor_id", "target_id", *RULE_KEYS
+            "actor_id", "target_id", "dist_h", *RULE_KEYS
         })
         summary = analyzer.finalize()
         self.assertEqual(set(summary["max_scores"]), set(RULE_KEYS))

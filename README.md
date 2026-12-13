@@ -9,7 +9,7 @@ Python 3.10+ direkomendasikan. Dari folder project:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+bash setup.sh
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
@@ -21,7 +21,7 @@ Buka `http://localhost:8000`. Pada penggunaan pertama, Ultralytics mengunduh mod
 - **Kamera built-in atau USB:** dipilih dari browser. Webcam browser hanya tersedia di `localhost` atau origin HTTPS dengan izin kamera.
 - **Kamera WLAN:** backend OpenCV membuka URL RTSP/RTSPS/HTTP. Backend harus berjalan di komputer/jaringan yang dapat menjangkau kamera. URL tidak disimpan dalam laporan.
 
-Video unggahan ditulis sementara ke disk selama pemrosesan, lalu dihapus. Ringkasan laporan JSON tersedia untuk diunduh dari halaman. Kamera dan unggahan hanya diproses satu sumber dalam satu waktu karena model/tracker menggunakan state bersama.
+Video unggahan ditulis sementara ke disk selama pemrosesan, lalu dihapus. Hasil unggahan membuat enam MP4 terpisah (`c1`–`c6`) dan satu ringkasan JSON; keenam tautan unduhan muncul setelah proses selesai. Hasil MP4 disimpan sementara maksimal satu jam dan dibersihkan pada permintaan API berikutnya setelah kedaluwarsa. Kamera dan unggahan hanya diproses satu sumber dalam satu waktu karena model/tracker menggunakan state bersama.
 
 ## Akses jaringan dan deployment
 
@@ -31,7 +31,7 @@ Webcam dari browser dikirim sebagai frame ke backend. Pada hosting cloud, proses
 
 ## Catatan hasil
 
-Bobot awal enam skor web dapat diedit pada konstanta `FUSION_RULE_WEIGHTS` di `analysis_engine.py`; notebook gabungan memiliki cell konfigurasi bobotnya sendiri. Angka itu baseline heuristik, belum hasil kalibrasi dataset. Skor `c5` dan `c6` juga masih eksperimental; validasi dengan data berlabel diperlukan sebelum hasil dipakai untuk keputusan operasional.
+Bobot awal enam skor web dapat diedit pada konstanta `FUSION_RULE_WEIGHTS` di `analysis_engine.py`; notebook gabungan memiliki cell konfigurasi bobotnya sendiri. Angka itu baseline heuristik, belum hasil kalibrasi dataset. Skor `c5` dan `c6` juga masih eksperimental; validasi dengan data berlabel diperlukan sebelum hasil dipakai untuk keputusan operasional. Renderer video mengikuti gaya overlay dari final cell masing-masing rule; karena notebook sumber belum memiliki renderer mandiri `c6`, video `c6` memakai overlay rule-specific baru.
 
 ## Tes
 

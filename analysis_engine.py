@@ -1576,6 +1576,7 @@ class SixVoteAnalyzer:
         ]
         timestamp = self.frame_idx / self.fps
         statuses = self.fusion.update(self.frame_idx, timestamp, ordered_records)
+        subjects_by_id = {int(subject["track_id"]): subject for subject in subjects}
         self.last_frame = {
             "frame_idx": self.frame_idx,
             "timestamp_sec": round(timestamp, 3),
@@ -1583,6 +1584,7 @@ class SixVoteAnalyzer:
                 {
                     "actor_id": record["actor_id"],
                     "target_id": record["target_id"],
+                    "dist_h": round(float(record.get("dist_h", 0.0)), 4),
                     **{
                         key: round(float(record.get(key, 0.0)), 4)
                         for key in RULE_KEYS
@@ -1591,6 +1593,30 @@ class SixVoteAnalyzer:
                 for record in ordered_records
             ],
             "statuses": statuses,
+            "tracks": [
+                {
+                    "track_id": int(track_id),
+                    "center": kin["smoothed_center"].tolist(),
+                    "bbox": subjects_by_id[track_id]["bbox"].tolist(),
+                    "trail": [point.tolist() for point in kin["trail"]],
+                    "heading": (
+                        kin["heading"].tolist()
+                        if kin.get("heading") is not None
+                        else None
+                    ),
+                    "speed_h": float(kin.get("speed_h", 0.0)),
+                    "arm_vecs_h": {
+                        side: vector.tolist() if vector is not None else None
+                        for side, vector in kin.get("arm_vecs_h", {}).items()
+                    },
+                    "shoulder_axis_unit": (
+                        kin["shoulder_axis_unit"].tolist()
+                        if kin.get("shoulder_axis_unit") is not None
+                        else None
+                    ),
+                }
+                for track_id, kin in kinematics_map.items()
+            ],
         }
         self.frame_idx += 1
         return self.last_frame

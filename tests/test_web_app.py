@@ -1,15 +1,17 @@
 import unittest
+import shutil
 from unittest.mock import patch
 
 import numpy as np
 from fastapi.testclient import TestClient
 
 import app as web_app
+from video_renderer import RULE_KEYS
 
 
 class FakeCapture:
     def __init__(self, _path):
-        self.frames = [np.zeros((16, 16, 3), dtype=np.uint8) for _ in range(2)]
+        self.frames = [np.zeros((66, 64, 3), dtype=np.uint8) for _ in range(2)]
 
     def isOpened(self):
         return True
@@ -111,6 +113,14 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(submitted.status_code, 200)
         self.assertEqual(status["status"], "done")
         self.assertEqual(status["report"]["total_frames"], 2)
+        self.assertEqual(len(status["videos"]), 6)
+        for video in status["videos"]:
+            downloaded = self.client.get(video["url"])
+            self.assertEqual(downloaded.status_code, 200)
+            self.assertEqual(downloaded.headers["content-type"], "video/mp4")
+            self.assertGreater(len(downloaded.content), 100)
+        output_dir = web_app.jobs[job_id]["output_dir"]
+        shutil.rmtree(output_dir, ignore_errors=True)
 
     def test_browser_camera_frame_and_stop_lifecycle(self):
         image = np.zeros((16, 16, 3), dtype=np.uint8)
@@ -134,6 +144,10 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(started.status_code, 200)
         self.assertEqual(frame.status_code, 200)
         self.assertEqual(stopped.json()["summary"]["total_frames"], 1)
+
+    def test_video_download_rejects_unknown_score_channel(self):
+        response = self.client.get("/api/video/nonexistent/download/unknown")
+        self.assertEqual(response.status_code, 404)
 
 
 if __name__ == "__main__":

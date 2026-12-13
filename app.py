@@ -3,6 +3,7 @@ import json
 import os
 import secrets
 import socket
+import shutil
 import tempfile
 import threading
 import time
@@ -18,6 +19,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from analysis_engine import SixVoteAnalyzer, open_capture, source_fps
+from video_renderer import RULE_VIDEO_INFO, SixRuleVideoWriters
 
 
 ROOT = Path(__file__).resolve().parent
@@ -141,6 +143,9 @@ def _expire_old_state():
                 "done",
                 "error",
             }:
+                output_dir = job.get("output_dir")
+                if output_dir:
+                    shutil.rmtree(output_dir, ignore_errors=True)
                 del jobs[key]
         for key, session in list(sessions.items()):
             if session.finished and session.started_at < cutoff:
@@ -163,6 +168,9 @@ async def health():
 
 def _run_video_job(job_id, path):
     capture = None
+    video_writers = None
+    output_dir = None
+    completed = False
     try:
         capture = cv2.VideoCapture(path)
         if not capture.isOpened():
@@ -172,6 +180,7 @@ def _run_video_job(job_id, path):
         loaded_model = _get_model()
         _reset_model_tracker(loaded_model)
         analyzer = SixVoteAnalyzer(loaded_model, fps=fps)
+        output_dir = tempfile.mkdtemp(prefix="six-vote-videos-")
         frame_result = {}
         while True:
             ok, frame = capture.read()
@@ -179,7 +188,19 @@ def _run_video_job(job_id, path):
                 break
             with model_lock:
                 frame_result = analyzer.process_frame(frame)
-            frame_result.pop("annotated_frame", None)
+            if video_writers is None:
+                video_writers = SixRuleVideoWriters(
+                    output_dir,
+                    jobs[job_id]["filename"],
+                    fps,
+                    frame,
+                )
+            video_writers.write(frame, frame_result)
+            frame_result = {
+                key: value
+                for key, value in frame_result.items()
+                if key != "tracks"
+            }
             if analyzer.frame_idx % 5 == 0:
                 with state_lock:
                     jobs[job_id].update(
@@ -197,7 +218,19 @@ def _run_video_job(job_id, path):
                     )
         if analyzer.frame_idx == 0:
             raise RuntimeError("Video tidak memiliki frame yang dapat dibaca.")
+        video_writers.close()
+        videos = [
+            {
+                "rule_key": key,
+                "label": RULE_VIDEO_INFO[key][0],
+                "filename": path.name,
+                "url": f"/api/video/{job_id}/download/{key}",
+                "size_bytes": path.stat().st_size,
+            }
+            for key, path in video_writers.paths.items()
+        ]
         report = analyzer.finalize()
+        report["videos"] = videos
         with state_lock:
             jobs[job_id].update(
                 {
@@ -206,9 +239,16 @@ def _run_video_job(job_id, path):
                     "processed_frames": analyzer.frame_idx,
                     "latest": frame_result,
                     "report": report,
+                    "videos": videos,
+                    "video_paths": {
+                        key: str(value)
+                        for key, value in video_writers.paths.items()
+                    },
+                    "output_dir": output_dir,
                     "updated_at": time.time(),
                 }
             )
+        completed = True
     except Exception as exc:
         with state_lock:
             if job_id in jobs:
@@ -216,6 +256,10 @@ def _run_video_job(job_id, path):
                     {"status": "error", "error": str(exc), "updated_at": time.time()}
                 )
     finally:
+        if video_writers is not None:
+            video_writers.close()
+        if output_dir and not completed:
+            shutil.rmtree(output_dir, ignore_errors=True)
         if capture is not None:
             capture.release()
         try:
@@ -270,11 +314,39 @@ async def submit_video(background_tasks: BackgroundTasks, video: UploadFile):
 
 @app.get("/api/video/{job_id}", dependencies=[Depends(require_access)])
 async def video_job_status(job_id: str):
+    _expire_old_state()
     with state_lock:
         job = jobs.get(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail="Job tidak ditemukan atau sudah kedaluwarsa.")
-        return dict(job)
+        public_keys = (
+            "status",
+            "progress",
+            "processed_frames",
+            "filename",
+            "latest",
+            "report",
+            "videos",
+            "error",
+        )
+        return {key: job[key] for key in public_keys if key in job}
+
+
+@app.get(
+    "/api/video/{job_id}/download/{rule_key}",
+    dependencies=[Depends(require_access)],
+)
+async def download_rule_video(job_id: str, rule_key: str):
+    _expire_old_state()
+    if rule_key not in RULE_VIDEO_INFO:
+        raise HTTPException(status_code=404, detail="Video kanal tidak ditemukan.")
+    with state_lock:
+        job = jobs.get(job_id)
+        path = job.get("video_paths", {}).get(rule_key) if job else None
+        filename = Path(path).name if path else None
+    if not path or not Path(path).is_file():
+        raise HTTPException(status_code=404, detail="Video hasil tidak tersedia atau sudah kedaluwarsa.")
+    return FileResponse(path, media_type="video/mp4", filename=filename)
 
 
 def _run_wlan_camera(session):

@@ -106,6 +106,17 @@
     .score span { font-size: 1.15rem; font-weight: 750; }
     .incident { border-bottom: 1px solid var(--line); padding: 9px 0; }
     .incident strong { color: var(--amber); }
+    .downloads { display: grid; gap: 8px; margin-top: 16px; }
+    .download-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+    .download-item button { margin: 0; white-space: nowrap; }
     pre {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
@@ -189,6 +200,7 @@
         <h2>Ringkasan hasil</h2>
         <p id="summary" class="muted">Hasil skor dan status analisis akan tampil di sini.</p>
         <div id="results" class="results"></div>
+        <div id="video-downloads" class="downloads"></div>
         <div class="row">
           <button id="download-report" class="secondary" type="button" hidden>Unduh laporan JSON</button>
         </div>
@@ -198,6 +210,7 @@
   <script>
     const statusNode = document.querySelector("#status");
     const resultsNode = document.querySelector("#results");
+    const downloadsNode = document.querySelector("#video-downloads");
     const summaryNode = document.querySelector("#summary");
     const preview = document.querySelector("#preview");
     const canvas = document.createElement("canvas");
@@ -289,6 +302,46 @@
       };
     }
 
+    function renderVideoDownloads(videos = []) {
+      downloadsNode.replaceChildren();
+      if (!videos.length) return;
+      const heading = document.createElement("h3");
+      heading.textContent = "Video hasil per suara";
+      downloadsNode.append(heading);
+      for (const video of videos) {
+        const row = document.createElement("div");
+        row.className = "download-item";
+        const label = document.createElement("span");
+        label.textContent = `${video.rule_key.toUpperCase()} · ${video.label}`;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Unduh MP4";
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            const response = await fetch(video.url, { headers: authHeaders() });
+            if (!response.ok) {
+              const error = await response.json().catch(() => ({}));
+              throw new Error(error.detail || "Video hasil tidak dapat diunduh.");
+            }
+            const blob = await response.blob();
+            const objectUrl = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = objectUrl;
+            link.download = video.filename;
+            link.click();
+            URL.revokeObjectURL(objectUrl);
+          } catch (error) {
+            setStatus(error.message, "error");
+          } finally {
+            button.disabled = false;
+          }
+        });
+        row.append(label, button);
+        downloadsNode.append(row);
+      }
+    }
+
     document.querySelectorAll(".mode").forEach(button => {
       button.addEventListener("click", () => {
         document.querySelectorAll(".mode").forEach(item => item.classList.toggle("active", item === button));
@@ -305,6 +358,7 @@
       latestReport = null;
       saveReport(null);
       resultsNode.replaceChildren();
+      downloadsNode.replaceChildren();
       setStatus("Mengunggah video…");
       try {
         const formData = new FormData();
@@ -333,6 +387,7 @@
               }))
             );
             saveReport(report);
+            renderVideoDownloads(job.videos || report.videos);
             setStatus("Analisis selesai.", "ok");
           }
         }
