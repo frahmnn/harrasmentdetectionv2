@@ -18,7 +18,7 @@ Buka `http://localhost:8000`. Pada penggunaan pertama, Ultralytics mengunduh mod
 ### Sumber video/kamera
 
 - **File video:** MP4, MOV, AVI, MKV, atau WebM; maksimal 500 MB.
-- **Kamera built-in atau USB:** dipilih dari browser. Webcam browser hanya tersedia di `localhost` atau origin HTTPS dengan izin kamera.
+- **Kamera built-in atau USB:** tekan **Nyalakan kamera**, izinkan akses saat diminta browser, lalu pilih perangkat dari daftar sambil melihat preview. Tekan **Mulai analisis** setelah preview menampilkan kamera yang benar. Webcam browser hanya tersedia di `localhost` atau origin HTTPS.
 - **Kamera WLAN:** backend OpenCV membuka URL RTSP/RTSPS/HTTP. Backend harus berjalan di komputer/jaringan yang dapat menjangkau kamera. URL tidak disimpan dalam laporan.
 
 Video unggahan ditulis sementara ke disk selama pemrosesan, lalu dihapus. Hasil unggahan membuat enam MP4 terpisah (`c1`–`c6`) dan satu ringkasan JSON; keenam tautan unduhan muncul setelah proses selesai. Hasil MP4 disimpan sementara maksimal satu jam dan dibersihkan pada permintaan API berikutnya setelah kedaluwarsa. Kamera dan unggahan hanya diproses satu sumber dalam satu waktu karena model/tracker menggunakan state bersama.

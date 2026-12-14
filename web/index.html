@@ -160,19 +160,18 @@
         </div>
 
         <div class="panel" id="webcam-panel">
-          <label for="camera-kind">Jenis kamera lokal</label>
-          <select id="camera-kind">
-            <option value="internal">Kamera built-in laptop (depan)</option>
-            <option value="usb">USB webcam / pilih perangkat</option>
-          </select>
-          <label for="camera-device">Perangkat webcam USB</label>
+          <label for="camera-device">Pilih kamera</label>
           <select id="camera-device" disabled>
-            <option value="">Pakai kamera bawaan browser</option>
+            <option value="">Nyalakan kamera untuk melihat perangkat</option>
           </select>
-          <p class="hint">Izinkan akses kamera saat diminta browser. Jika daftar perangkat belum muncul, pilih USB lalu tekan mulai.</p>
+          <p class="hint">USB webcam dan kamera laptop muncul di sini setelah kamera dinyalakan. Preview tetap aktif saat perangkat diganti.</p>
           <div class="row">
-            <button id="start-webcam" type="button">Mulai kamera</button>
-            <button id="stop-webcam" class="secondary" type="button" disabled>Hentikan</button>
+            <button id="camera-power" type="button">Nyalakan kamera</button>
+            <button id="start-webcam" type="button" disabled>Mulai analisis</button>
+          </div>
+          <div class="row">
+            <button id="stop-webcam" class="secondary" type="button" disabled>Hentikan analisis</button>
+            <button id="camera-off" class="secondary" type="button" disabled>Matikan kamera</button>
           </div>
           <video id="preview" autoplay muted playsinline hidden></video>
         </div>
@@ -406,51 +405,83 @@
       }
     });
 
-    async function loadCameras() {
-      if (!navigator.mediaDevices?.enumerateDevices) return;
+    async function loadCameras(preferredDeviceId = "") {
+      if (!navigator.mediaDevices?.enumerateDevices || !cameraStream) return;
       try {
-        const temporary = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        temporary.getTracks().forEach(track => track.stop());
         const devices = (await navigator.mediaDevices.enumerateDevices())
           .filter(device => device.kind === "videoinput");
         browserDevices = devices;
         const select = document.querySelector("#camera-device");
-        select.replaceChildren(new Option("Pilih perangkat USB", ""));
+        select.replaceChildren();
         for (const [index, device] of devices.entries()) {
-          select.add(new Option(device.label || `Kamera ${index + 1}`, device.deviceId));
+          const label = device.label || `Kamera ${index + 1}`;
+          select.add(new Option(label, device.deviceId));
         }
-        select.disabled = document.querySelector("#camera-kind").value !== "usb";
+        const activeId = preferredDeviceId || cameraStream.getVideoTracks()[0]?.getSettings().deviceId;
+        if (activeId && devices.some(device => device.deviceId === activeId)) {
+          select.value = activeId;
+        }
+        select.disabled = devices.length < 2;
+        if (!devices.length) {
+          select.add(new Option("Kamera tidak ditemukan", ""));
+          select.disabled = true;
+        }
       } catch (error) {
         setStatus(`Daftar kamera belum dapat dibaca: ${error.message}`, "error");
       }
     }
 
-    document.querySelector("#camera-kind").addEventListener("change", event => {
-      const select = document.querySelector("#camera-device");
-      select.disabled = event.target.value !== "usb";
-    });
-
-    async function startBrowserCamera() {
+    async function startCameraPreview() {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error("Browser ini tidak mendukung kamera. Gunakan localhost atau HTTPS.");
       }
-      const kind = document.querySelector("#camera-kind").value;
-      let constraints = { video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false };
-      if (kind === "internal") {
-        const integrated = browserDevices.find(device =>
-          /integrated|built.?in|internal|facetime|laptop/i.test(device.label)
-        );
-        if (integrated) constraints.video.deviceId = { exact: integrated.deviceId };
-        else constraints.video.facingMode = { ideal: "user" };
-      } else {
-        const deviceId = document.querySelector("#camera-device").value;
-        if (!deviceId) throw new Error("Pilih perangkat webcam USB terlebih dahulu.");
-        constraints.video.deviceId = { exact: deviceId };
-      }
-      cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
       preview.srcObject = cameraStream;
       preview.hidden = false;
       await preview.play();
+      await loadCameras();
+      document.querySelector("#camera-power").disabled = true;
+      document.querySelector("#camera-off").disabled = false;
+      document.querySelector("#start-webcam").disabled = false;
+      setStatus("Preview kamera aktif. Pilih perangkat yang ingin digunakan.", "ok");
+    }
+
+    async function switchBrowserCamera(deviceId) {
+      if (!deviceId || !cameraStream) return;
+      const previousStream = cameraStream;
+      try {
+        const nextStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            deviceId: { exact: deviceId },
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          },
+          audio: false
+        });
+        cameraStream = nextStream;
+        preview.srcObject = nextStream;
+        await preview.play();
+        previousStream.getTracks().forEach(track => track.stop());
+        setStatus("Kamera aktif dan siap digunakan.", "ok");
+      } catch (error) {
+        document.querySelector("#camera-device").value = previousStream.getVideoTracks()[0]?.getSettings().deviceId || "";
+        setStatus(`Tidak dapat membuka kamera tersebut: ${error.message}`, "error");
+      }
+    }
+
+    document.querySelector("#camera-device").addEventListener("change", event => {
+      switchBrowserCamera(event.target.value);
+    });
+
+    navigator.mediaDevices?.addEventListener?.("devicechange", () => {
+      if (cameraStream) loadCameras();
+    });
+
+    async function startBrowserAnalysis() {
+      if (!cameraStream) throw new Error("Nyalakan kamera dan pilih perangkat terlebih dahulu.");
       const session = await api("/api/camera", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -460,7 +491,7 @@
       document.querySelector("#start-webcam").disabled = true;
       document.querySelector("#stop-webcam").disabled = false;
       browserLoop = true;
-      setStatus("Kamera aktif. Frame dikirim untuk dianalisis.", "ok");
+      setStatus("Analisis berjalan. Preview kamera tetap aktif.", "ok");
       void captureBrowserFrames();
     }
 
@@ -482,6 +513,7 @@
           showScores(result.scores, result.statuses);
           summaryNode.textContent = `Webcam · ${result.frame_idx + 1} frame diproses.`;
         } catch (error) {
+          if (!browserLoop) break;
           setStatus(error.message, "error");
           browserLoop = false;
           break;
@@ -490,12 +522,8 @@
       }
     }
 
-    async function stopBrowserCamera() {
+    async function stopBrowserAnalysis() {
       browserLoop = false;
-      if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
-      cameraStream = null;
-      preview.srcObject = null;
-      preview.hidden = true;
       const sessionId = activeSession;
       activeSession = null;
       if (sessionId) {
@@ -511,22 +539,48 @@
           saveReport(stopped.summary);
         }
       }
-      document.querySelector("#start-webcam").disabled = false;
+      document.querySelector("#start-webcam").disabled = !cameraStream;
       document.querySelector("#stop-webcam").disabled = true;
-      setStatus("Kamera dihentikan.", "ok");
+      setStatus("Analisis dihentikan. Preview kamera masih aktif.", "ok");
     }
 
-    document.querySelector("#start-webcam").addEventListener("click", async () => {
+    async function stopBrowserCamera() {
       try {
-        await loadCameras();
-        await startBrowserCamera();
+        if (activeSession) await stopBrowserAnalysis();
+      } finally {
+        browserLoop = false;
+        if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+        preview.srcObject = null;
+        preview.hidden = true;
+        document.querySelector("#camera-device").replaceChildren(
+          new Option("Nyalakan kamera untuk melihat perangkat", "")
+        );
+        document.querySelector("#camera-device").disabled = true;
+        document.querySelector("#camera-power").disabled = false;
+        document.querySelector("#camera-off").disabled = true;
+        document.querySelector("#start-webcam").disabled = true;
+        document.querySelector("#stop-webcam").disabled = true;
+      }
+      setStatus("Kamera dimatikan.", "ok");
+    }
+
+    document.querySelector("#camera-power").addEventListener("click", async () => {
+      try {
+        await startCameraPreview();
       } catch (error) {
         setStatus(error.message, "error");
         if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
         cameraStream = null;
       }
     });
+    document.querySelector("#start-webcam").addEventListener("click", () => {
+      startBrowserAnalysis().catch(error => setStatus(error.message, "error"));
+    });
     document.querySelector("#stop-webcam").addEventListener("click", () => {
+      stopBrowserAnalysis().catch(error => setStatus(error.message, "error"));
+    });
+    document.querySelector("#camera-off").addEventListener("click", () => {
       stopBrowserCamera().catch(error => setStatus(error.message, "error"));
     });
 

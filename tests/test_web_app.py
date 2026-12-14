@@ -66,6 +66,10 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("File video", response.text)
         self.assertIn("Kamera WLAN", response.text)
         self.assertIn("USB webcam", response.text)
+        self.assertIn('id="camera-power"', response.text)
+        self.assertIn('id="start-webcam"', response.text)
+        self.assertIn('id="camera-off"', response.text)
+        self.assertIn('deviceId: { exact: deviceId }', response.text)
 
     def test_summary_status_displays_peak_ema_when_current_ema_is_absent(self):
         source = (web_app.WEB_ROOT / "index.html").read_text(encoding="utf-8")
